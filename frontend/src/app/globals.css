@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Colors — ResolveAI Minimalist Enterprise Design System */
+  --color-primary: #001539;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #142a52;
+  --color-on-primary-container: #d8e2ff;
+
+  --color-secondary: #00696d;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #d6f6f8;
+  --color-on-secondary-container: #003739;
+
+  --color-tertiary: #00153a;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #002863;
+  --color-on-tertiary-container: #d9e2ff;
+
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffedea;
+  --color-on-error-container: #690004;
+
+  --color-warning: #9b4500;
+  --color-on-warning: #ffffff;
+  --color-warning-container: #ffede5;
+  --color-on-warning-container: #532200;
+
+  --color-success: #006d30;
+  --color-on-success: #ffffff;
+  --color-success-container: #e2fbe7;
+  --color-on-success-container: #003916;
+
+  --color-info: #006399;
+  --color-on-info: #ffffff;
+  --color-info-container: #e7f2ff;
+  --color-on-info-container: #003352;
+
+  --color-background: #f7f8fa;
+  --color-on-background: #0b1c30;
+
+  --color-surface: #f7f8fa;
+  --color-surface-dim: #e4e8f0;
+  --color-surface-bright: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f1f4f9;
+  --color-surface-container: #e9eef5;
+  --color-surface-container-high: #e0e7f0;
+  --color-surface-container-highest: #d6dfeb;
+  --color-on-surface: #0b1c30;
+  --color-surface-variant: #e1e2ec;
+  --color-on-surface-variant: #44474e;
+
+  --color-outline: #75777f;
+  --color-outline-variant: #d5d9e2;
+
+  --color-inverse-surface: #142a52;
+  --color-inverse-on-surface: #f1f4f9;
+  --color-inverse-primary: #b2c6f7;
+
+  /* Typography */
+  --font-display: var(--font-red-hat-text), "Red Hat Text", sans-serif;
+  --font-headline: var(--font-red-hat-text), "Red Hat Text", sans-serif;
+  --font-title: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-body: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-label: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-mono: var(--font-spline-sans-mono), "Spline Sans Mono", monospace;
+
+  /* Spacing Gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-page-margin: 24px;
+
+  /* Radius Scale */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+}
+
+@layer utilities {
+  .text-display-lg {
+    font-size: 36px;
+    line-height: 42px;
+    letter-spacing: -0.75px;
+    font-weight: 600;
+  }
+  .text-headline-lg {
+    font-size: 24px;
+    line-height: 30px;
+    letter-spacing: -0.4px;
+    font-weight: 600;
+  }
+  .text-headline-md {
+    font-size: 18px;
+    line-height: 24px;
+    letter-spacing: -0.2px;
+    font-weight: 600;
+  }
+  .text-title-lg {
+    font-size: 16px;
+    line-height: 22px;
+    letter-spacing: -0.1px;
+    font-weight: 600;
+  }
+  .text-title-md {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0px;
+    font-weight: 600;
+  }
+  .text-body-lg {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 400;
+  }
+  .text-body-md {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+  }
+  .text-body-sm {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 400;
+  }
+  .text-label-lg {
+    font-size: 13px;
+    line-height: 18px;
+    letter-spacing: 0.1px;
+    font-weight: 600;
+  }
+  .text-label-md {
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.1px;
+    font-weight: 500;
+  }
+  .text-label-sm {
+    font-size: 11px;
+    line-height: 14px;
+    letter-spacing: 0.3px;
+    font-weight: 600;
+  }
+  .text-mono-md {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+  }
+  .text-mono-sm {
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+}
+
+html,
+body {
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  font-family: var(--font-body);
+}
+
+.card-shadow {
+  box-shadow: 0 1px 2px rgba(11, 28, 48, 0.04), 0 8px 24px -4px rgba(11, 28, 48, 0.04);
+}
