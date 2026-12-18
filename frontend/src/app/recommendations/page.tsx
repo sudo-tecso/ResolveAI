@@ -38,7 +38,7 @@ function AIRecommendationsContent() {
             <h1 className="font-headline text-headline-lg text-on-surface">
               AI Troubleshooting Recommendations
             </h1>
-            <DemoBadge label="DEMO AI GUIDANCE" tone="warning" />
+            <DemoBadge label="PHASE 3 PLACEHOLDER • DEMO AI" tone="warning" />
           </div>
           <p className="font-body text-body-md text-on-surface-variant max-w-prose">
             Advisory investigation steps for <strong>{target?.incidentNumber}</strong>. ResolveAI

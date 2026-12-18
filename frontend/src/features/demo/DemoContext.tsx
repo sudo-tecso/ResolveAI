@@ -1,6 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { api } from "@/services/api";
 import {
   DEMO_CONFIGURATION_ITEMS,
   DEMO_ROLES,
@@ -65,6 +67,7 @@ interface DemoState {
 }
 
 interface DemoContextValue extends DemoState {
+  authLoading: boolean;
   roles: RoleDefinition[];
   users: UserProfile[];
   configurationItems: ConfigurationItem[];
@@ -130,6 +133,7 @@ const DemoContext = createContext<DemoContextValue | null>(null);
 export function DemoProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DemoState>(buildInitialState);
   const [hydrated, setHydrated] = useState(false);
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
     try {
@@ -145,6 +149,89 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setHydrated(true);
     }
+  }, []);
+
+  useEffect(() => {
+    const sb = getSupabaseClient();
+    if (!isSupabaseConfigured || !sb) {
+      setAuthLoading(false);
+      return;
+    }
+
+    const syncSession = async () => {
+      const { data } = await sb.auth.getSession();
+      const session = data.session;
+      if (!session) {
+        setState((prev) => ({ ...prev, isAuthenticated: false }));
+        setAuthLoading(false);
+        return;
+      }
+      try {
+        const me = await api.getMe();
+        const fullName = String(me.full_name ?? session.user.email ?? "User");
+        const initials = fullName
+          .split(" ")
+          .map((p) => p[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase();
+        setState((prev) => ({
+          ...prev,
+          isAuthenticated: true,
+          currentUser: {
+            ...prev.currentUser,
+            id: String(me.id ?? session.user.id),
+            fullName,
+            shortName: fullName,
+            initials: initials || "U",
+            email: String(me.email ?? session.user.email ?? ""),
+            roleId: String(me.role_id ?? ""),
+            roleTitle: String(me.role_name ?? "Read Only User"),
+            department: String(me.department ?? "IT Operations"),
+            isActive: Boolean(me.is_active ?? true),
+          },
+        }));
+      } catch {
+        const fallbackName = String(
+          session.user.user_metadata?.full_name ?? session.user.email ?? "User"
+        );
+        const fallbackInitials = fallbackName
+          .split(/[\s@]+/)
+          .filter(Boolean)
+          .map((p) => p[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase();
+        setState((prev) => ({
+          ...prev,
+          isAuthenticated: true,
+          currentUser: {
+            ...prev.currentUser,
+            id: session.user.id,
+            fullName: fallbackName,
+            shortName: fallbackName,
+            initials: fallbackInitials || "U",
+            email: session.user.email ?? "",
+          },
+        }));
+      } finally {
+        setAuthLoading(false);
+      }
+    };
+
+    void syncSession();
+
+    const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
+      if (!session) {
+        setState((prev) => ({ ...prev, isAuthenticated: false }));
+      } else {
+        void syncSession();
+      }
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -187,10 +274,14 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOutDemo = () => {
+    const sb = getSupabaseClient();
+    if (isSupabaseConfigured && sb) {
+      void sb.auth.signOut();
+    }
     setState((prev) => ({
       ...prev,
       isAuthenticated: false,
-      auditLogs: appendAudit(prev, "Signed out of Demo Session", "Auth", prev.currentUser.email),
+      auditLogs: appendAudit(prev, "Signed out of Session", "Auth", prev.currentUser.email),
     }));
   };
 
@@ -527,6 +618,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<DemoContextValue>(
     () => ({
       ...state,
+      authLoading,
       roles: DEMO_ROLES,
       users: DEMO_USERS,
       configurationItems: DEMO_CONFIGURATION_ITEMS,
@@ -542,7 +634,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updateClusterStatus,
       resetDemoData,
     }),
-    [state]
+    [state, authLoading]
   );
 
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;

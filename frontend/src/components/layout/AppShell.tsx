@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import {
   Activity,
   BarChart3,
@@ -38,7 +39,21 @@ interface AppShellProps {
 export function AppShell({ breadcrumbs, topBarRight, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { incidents, currentUser, notifications, signOutDemo, resetDemoData } = useDemo();
+  const {
+    incidents,
+    currentUser,
+    notifications,
+    isAuthenticated,
+    authLoading,
+    signOutDemo,
+    resetDemoData,
+  } = useDemo();
+
+  useEffect(() => {
+    if (isSupabaseConfigured && !authLoading && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [authLoading, isAuthenticated, router]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);

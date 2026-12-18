@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { DemoBadge } from "@/components/ui/Badges";
 import { useDemo } from "@/features/demo/DemoContext";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,7 +28,7 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -43,6 +44,21 @@ export default function LoginPage() {
     }
     if (!trimmedPassword) {
       setErrorMessage("Enter your password to sign in.");
+      return;
+    }
+
+    const sb = getSupabaseClient();
+    if (isSupabaseConfigured && sb) {
+      const { error } = await sb.auth.signInWithPassword({
+        email: trimmedEmail,
+        password: trimmedPassword,
+      });
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+      setSuccessMessage("Authenticated via Supabase Auth. Redirecting to Dashboard...");
+      router.push("/dashboard");
       return;
     }
 

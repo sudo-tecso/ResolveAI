@@ -1,207 +1,209 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { DemoBadge } from "@/components/ui/Badges";
+import { ErrorState, LoadingState } from "@/components/ui/StateBanners";
 import { useDemo } from "@/features/demo/DemoContext";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import { api, ApiAnalyticsSummary } from "@/services/api";
+
+function formatMttr(minutes: number | null): string {
+  if (minutes === null) return "N/A";
+  if (minutes < 60) return `${Math.round(minutes)}m`;
+  const hrs = Math.floor(minutes / 60);
+  const mins = Math.round(minutes % 60);
+  return `${hrs}h ${mins}m`;
+}
 
 export default function AnalyticsAndReportsPage() {
-  const { incidents, recommendations } = useDemo();
-  const [period, setPeriod] = useState<"30d" | "90d">("30d");
+  const { incidents: demoIncidents, resolutions: demoResolutions } = useDemo();
+  const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [error, setError] = useState<unknown>(null);
+  const [summary, setSummary] = useState<ApiAnalyticsSummary | null>(null);
+
+  const loadAnalytics = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.getAnalyticsSummary();
+      setSummary(data);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAnalytics();
+  }, [loadAnalytics]);
 
   const categories = ["Application", "Database", "Authentication", "Network", "Capacity"] as const;
-  const total = Math.max(1, incidents.length);
+  const statuses = ["Open", "Investigating", "Pending", "Resolved", "Closed"] as const;
+
+  const total = isSupabaseConfigured
+    ? Math.max(1, summary?.total_incidents ?? 0)
+    : Math.max(1, demoIncidents.length);
+
   const categoryCounts = categories.map((cat) => {
-    const count = incidents.filter((i) => i.category === cat).length;
-    return {
-      category: cat,
-      count,
-      pct: Math.round((count / total) * 100),
-    };
+    const count = isSupabaseConfigured
+      ? summary?.by_category[cat] ?? 0
+      : demoIncidents.filter((i) => i.category === cat).length;
+    return { category: cat, count, pct: Math.round((count / total) * 100) };
   });
 
-  const acceptedOrDone = recommendations.filter(
-    (r) => r.status === "Accepted" || r.status === "Completed"
-  ).length;
-  const acceptanceRate =
-    recommendations.length > 0
-      ? ((acceptedOrDone / recommendations.length) * 100).toFixed(1)
-      : "76.2";
+  const statusCounts = statuses.map((st) => {
+    const count = isSupabaseConfigured
+      ? summary?.by_status[st] ?? 0
+      : demoIncidents.filter((i) => i.status === st).length;
+    return { status: st, count };
+  });
 
-  const weeklyTrend =
-    period === "30d"
-      ? [
-          { label: "Wk 1", mins: 128, height: "82%", highlight: false },
-          { label: "Wk 2", mins: 116, height: "72%", highlight: false },
-          { label: "Wk 3", mins: 108, height: "64%", highlight: false },
-          { label: "Wk 4", mins: 102, height: "58%", highlight: true },
-        ]
-      : [
-          { label: "Oct", mins: 146, height: "90%", highlight: false },
-          { label: "Nov", mins: 124, height: "74%", highlight: false },
-          { label: "Dec W1", mins: 110, height: "64%", highlight: false },
-          { label: "Dec W2", mins: 102, height: "58%", highlight: true },
-        ];
+  const recurringGroups = isSupabaseConfigured ? summary?.recurring_groups ?? [] : [];
 
   return (
     <AppShell
       breadcrumbs={[{ label: "Management" }, { label: "Analytics and Reports" }]}
-      topBarRight={
-        <div className="flex items-center gap-2.5">
-          <select
-            aria-label="Report period"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as "30d" | "90d")}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-body-sm text-on-surface focus:border-secondary focus:outline-none"
-          >
-            <option value="30d">Last 30 days (Demo)</option>
-            <option value="90d">Last 90 days (Demo)</option>
-          </select>
-          <DemoBadge label="DEMO DATA" />
-        </div>
-      }
+      topBarRight={<DemoBadge label={isSupabaseConfigured ? "Live Supabase" : "DEMO DATA"} />}
     >
       <section className="flex flex-col gap-1">
         <h1 className="font-headline text-headline-lg text-on-surface">
-          Operational Performance &amp; AI Impact
+          Operational Performance &amp; Analytics
         </h1>
         <p className="font-body text-body-md text-on-surface-variant">
-          Sample metrics illustrating MTTR trends, recommendation acceptance, and category
-          distribution across synthetic records.
+          {isSupabaseConfigured
+            ? "Calculated server-side in FastAPI from persisted incident timestamps and verified resolutions."
+            : "Demonstration operational metrics across synthetic banking IT records."}
         </p>
       </section>
 
-      {/* Summary Metrics */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
-        <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
-          <span className="font-label text-label-md text-on-surface-variant">
-            {period === "30d" ? "30-Day MTTR (Demo)" : "90-Day MTTR (Demo)"}
-          </span>
-          <span className="font-headline text-display-lg text-on-surface tabular-nums">
-            {period === "30d" ? "1h 42m" : "1h 58m"}
-          </span>
-          <span className="font-body text-body-sm text-success">-14% vs prior period</span>
-        </article>
+      {isSupabaseConfigured && loading ? (
+        <LoadingState label="Computing live analytics..." />
+      ) : isSupabaseConfigured && error ? (
+        <ErrorState error={error} onRetry={loadAnalytics} />
+      ) : (
+        <>
+          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+            <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
+              <span className="font-label text-label-md text-on-surface-variant">Total / Open Incidents</span>
+              <span className="font-headline text-display-lg text-on-surface tabular-nums">
+                {isSupabaseConfigured ? summary?.total_incidents ?? 0 : demoIncidents.length}
+                <span className="text-title-lg text-on-surface-variant font-normal">
+                  {" "}
+                  / {isSupabaseConfigured ? summary?.open_incidents ?? 0 : demoIncidents.filter((i) => i.status !== "Resolved").length} open
+                </span>
+              </span>
+              <span className="font-body text-body-sm text-warning">
+                {isSupabaseConfigured
+                  ? `${summary?.critical_open_incidents ?? 0} critical open`
+                  : "Active triage queue"}
+              </span>
+            </article>
 
-        <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
-          <span className="font-label text-label-md text-on-surface-variant">
-            First-Time Resolution
-          </span>
-          <span className="font-headline text-display-lg text-on-surface tabular-nums">84.6%</span>
-          <span className="font-body text-body-sm text-on-surface-variant">Target SLA: 80.0%</span>
-        </article>
+            <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
+              <span className="font-label text-label-md text-on-surface-variant">
+                Mean Time to Resolve (MTTR)
+              </span>
+              <span className="font-headline text-display-lg text-on-surface tabular-nums">
+                {isSupabaseConfigured ? formatMttr(summary?.mttr_minutes ?? null) : "1h 42m (Demo)"}
+              </span>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                {isSupabaseConfigured
+                  ? `Computed from ${summary?.mttr_sample_size ?? 0} resolved timestamps`
+                  : "Demo baseline"}
+              </span>
+            </article>
 
-        <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
-          <span className="font-label text-label-md text-on-surface-variant">
-            Recommendation Acceptance
-          </span>
-          <span className="font-headline text-display-lg text-on-surface tabular-nums">
-            {acceptanceRate}%
-          </span>
-          <span className="font-body text-body-sm text-secondary">
-            {acceptedOrDone} of {recommendations.length} demo steps accepted/completed
-          </span>
-        </article>
+            <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
+              <span className="font-label text-label-md text-on-surface-variant">Resolved / Closed</span>
+              <span className="font-headline text-display-lg text-on-surface tabular-nums">
+                {isSupabaseConfigured
+                  ? summary?.resolved_incidents ?? 0
+                  : demoIncidents.filter((i) => i.status === "Resolved").length}
+              </span>
+              <span className="font-body text-body-sm text-success">Completed lifecycle</span>
+            </article>
 
-        <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
-          <span className="font-label text-label-md text-on-surface-variant">
-            Total Demo Records
-          </span>
-          <span className="font-headline text-display-lg text-on-surface tabular-nums">
-            {incidents.length}
-          </span>
-          <span className="font-body text-body-sm text-warning">
-            {incidents.filter((i) => i.severity === "Critical").length} critical incidents tracked
-          </span>
-        </article>
-      </section>
+            <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-1">
+              <span className="font-label text-label-md text-on-surface-variant">Verified Resolutions</span>
+              <span className="font-headline text-display-lg text-on-surface tabular-nums">
+                {isSupabaseConfigured
+                  ? summary?.verified_resolutions ?? 0
+                  : demoResolutions.filter((r) => r.isVerified).length}
+              </span>
+              <span className="font-body text-body-sm text-secondary">Trusted Knowledge Base</span>
+            </article>
+          </section>
 
-      {/* Charts Row */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Category Breakdown */}
-        <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-4">
-          <header className="flex items-center justify-between">
-            <h2 className="font-title text-title-lg text-on-surface">
-              Incidents by Category (Demo)
-            </h2>
-            <Link href="/incidents" className="font-label text-label-md text-secondary hover:underline">
-              Filter queue
-            </Link>
-          </header>
-
-          <div className="flex flex-col gap-3">
-            {categoryCounts.map((item, idx) => {
-              const barColors = [
-                "bg-secondary",
-                "bg-primary",
-                "bg-info",
-                "bg-warning",
-                "bg-outline",
-              ];
-              return (
-                <Link
-                  key={item.category}
-                  href={`/incidents?category=${item.category}`}
-                  className="flex flex-col gap-1 group"
-                >
-                  <div className="flex justify-between text-body-sm">
-                    <span className="group-hover:text-secondary transition-colors">
-                      {item.category}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {item.pct}% ({item.count})
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-surface-container">
-                    <div
-                      className={`h-2.5 rounded-full ${barColors[idx % barColors.length]}`}
-                      style={{ width: `${Math.max(item.pct, 4)}%` }}
-                    />
-                  </div>
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-4">
+              <header className="flex items-center justify-between">
+                <h2 className="font-title text-title-lg text-on-surface">Volume by Category</h2>
+                <Link href="/incidents" className="font-label text-label-md text-secondary hover:underline">
+                  Filter queue
                 </Link>
-              );
-            })}
-          </div>
-        </article>
-
-        {/* MTTR Weekly Trend */}
-        <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-4">
-          <header className="flex items-center justify-between">
-            <h2 className="font-title text-title-lg text-on-surface">
-              MTTR Trend (Minutes • Demo)
-            </h2>
-            <span className="font-label text-label-md text-success">Improving</span>
-          </header>
-
-          <div className="grid grid-cols-4 gap-4 items-end h-44 pt-4 border-b border-outline-variant/80">
-            {weeklyTrend.map((bar) => (
-              <div key={bar.label} className="flex flex-col items-center gap-1 h-full justify-end">
-                <span
-                  className={`font-mono text-mono-md tabular-nums ${
-                    bar.highlight ? "text-secondary" : "text-on-surface-variant"
-                  }`}
-                >
-                  {bar.mins}m
-                </span>
-                <div
-                  className={`w-full max-w-[48px] rounded-t ${
-                    bar.highlight ? "bg-secondary" : "bg-primary/80"
-                  }`}
-                  style={{ height: bar.height }}
-                />
-                <span
-                  className={`font-label text-label-md ${
-                    bar.highlight ? "text-on-surface" : "text-on-surface-variant"
-                  }`}
-                >
-                  {bar.label}
-                </span>
+              </header>
+              <div className="flex flex-col gap-3">
+                {categoryCounts.map((item, idx) => {
+                  const barColors = ["bg-secondary", "bg-primary", "bg-info", "bg-warning", "bg-outline"];
+                  return (
+                    <Link key={item.category} href={`/incidents?category=${item.category}`} className="flex flex-col gap-1 group">
+                      <div className="flex justify-between text-body-sm">
+                        <span className="group-hover:text-secondary">{item.category}</span>
+                        <span className="font-mono tabular-nums">{item.pct}% ({item.count})</span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-surface-container">
+                        <div className={`h-2.5 rounded-full ${barColors[idx % barColors.length]}`} style={{ width: `${Math.max(item.pct, 4)}%` }} />
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-        </article>
-      </section>
+            </article>
+
+            <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-4">
+              <header className="flex items-center justify-between">
+                <h2 className="font-title text-title-lg text-on-surface">Volume by Status &amp; Recurring</h2>
+                <span className="font-label text-label-md text-secondary">Deterministic</span>
+              </header>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {statusCounts.map((s) => (
+                  <div key={s.status} className="p-2.5 rounded bg-surface-container-low border border-outline-variant/60 text-center">
+                    <span className="font-mono text-title-md text-on-surface block tabular-nums">{s.count}</span>
+                    <span className="font-label text-label-sm text-on-surface-variant">{s.status}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-2 border-t border-outline-variant/60 flex flex-col gap-2">
+                <h3 className="font-label text-label-md text-on-surface">
+                  Recurring Incidents (≥ 2 on same CI &amp; Category)
+                </h3>
+                {recurringGroups.length === 0 ? (
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    No recurring CI + category pairs (≥ 2 incidents) detected yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-outline-variant/60 text-body-sm">
+                    {recurringGroups.map((g) => (
+                      <li key={`${g.configuration_item_id}-${g.category}`} className="py-2 flex justify-between gap-2">
+                        <span>
+                          <strong>{g.configuration_item_name}</strong> • {g.category}
+                        </span>
+                        <span className="font-mono text-warning tabular-nums">{g.incident_count}x</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </article>
+          </section>
+        </>
+      )}
     </AppShell>
   );
 }

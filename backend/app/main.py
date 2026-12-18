@@ -3,9 +3,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.auth import router as auth_router
+from app.api.v1.incidents import router as incidents_router
+from app.api.v1.investigations import router as investigations_router
+from app.api.v1.knowledge_analytics import router as knowledge_analytics_router
+from app.api.v1.users import router as users_router
 from app.core.config import get_settings
-from app.core.database import check_database_health
+from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.supabase import check_supabase_health
+from app.schemas.common import HealthResponse
 
 
 @asynccontextmanager
@@ -19,28 +26,38 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
-        description="AI-Powered Intelligent IT Incident Resolution Engine",
+        version="0.2.0",
+        description="ResolveAI — IT Incident Intelligence and Resolution Platform API (Phase 2)",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
         lifespan=lifespan,
     )
+
+    register_exception_handlers(app)
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
 
-    @app.get(f"{settings.api_v1_prefix}/health", tags=["health"])
-    async def health_check() -> dict[str, str]:
-        db_ok, db_detail = await check_database_health()
-        return {
-            "status": "ok" if db_ok else "degraded",
-            "service": settings.app_name,
-            "database": db_detail,
-            "embedding_model": settings.embedding_model_name,
-        }
+    @app.get(f"{settings.api_v1_prefix}/health", response_model=HealthResponse, tags=["health"])
+    def health_check() -> HealthResponse:
+        db_ok, db_detail = check_supabase_health()
+        return HealthResponse(
+            status="ok" if db_ok else "degraded",
+            service=settings.app_name,
+            database=db_detail,
+        )
+
+    app.include_router(auth_router, prefix=settings.api_v1_prefix)
+    app.include_router(users_router, prefix=settings.api_v1_prefix)
+    app.include_router(incidents_router, prefix=settings.api_v1_prefix)
+    app.include_router(investigations_router, prefix=settings.api_v1_prefix)
+    app.include_router(knowledge_analytics_router, prefix=settings.api_v1_prefix)
 
     return app
 

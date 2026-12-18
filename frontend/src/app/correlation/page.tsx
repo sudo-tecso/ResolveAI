@@ -12,7 +12,7 @@ export default function IncidentCorrelationPage() {
   return (
     <AppShell
       breadcrumbs={[{ label: "Intelligence" }, { label: "Incident Correlation" }]}
-      topBarRight={<DemoBadge label="HYPOTHESES • DEMO DATA" tone="warning" />}
+      topBarRight={<DemoBadge label="PHASE 4 PLACEHOLDER • DEMO" tone="warning" />}
     >
       <section className="flex flex-col gap-1">
         <h1 className="font-headline text-headline-lg text-on-surface">Incident Correlation</h1>

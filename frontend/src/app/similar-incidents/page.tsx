@@ -37,7 +37,7 @@ function SimilarIncidentsContent() {
         { label: "AI Analysis", href: `/ai-analysis?incidentId=${target?.id ?? "INC-0042"}` },
         { label: "Similar Historical Incidents" },
       ]}
-      topBarRight={<DemoBadge label="DEMO DATA" />}
+      topBarRight={<DemoBadge label="PHASE 3 PLACEHOLDER • DEMO DATA" tone="warning" />}
     >
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">

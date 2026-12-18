@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,62 +9,54 @@ class Settings(BaseSettings):
     """Central application configuration loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
     )
 
-    # Application
     app_name: str = "ResolveAI"
     app_env: Literal["development", "staging", "production", "test"] = "development"
     debug: bool = False
     log_level: str = "INFO"
     api_v1_prefix: str = "/api/v1"
-
-    # Database
-    postgres_host: str = "localhost"
-    postgres_port: int = 5432
-    postgres_db: str = "resolveai"
-    postgres_user: str = "resolveai"
-    postgres_password: str = "change_me_local_dev_password"
-    database_url: str = (
-        "postgresql+asyncpg://resolveai:change_me_local_dev_password@localhost:5432/resolveai"
-    )
-    database_url_sync: str = (
-        "postgresql+psycopg://resolveai:change_me_local_dev_password@localhost:5432/resolveai"
-    )
-
-    # Security & Authentication
-    jwt_secret_key: str = Field(
-        default="dev-only-insecure-secret-change-in-production-32bytes",
-        min_length=32,
-    )
-    jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 30
-    cookie_secure: bool = False
-    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
-    # Embeddings
-    embedding_provider: str = "sentence_transformers"
-    embedding_model_name: str = "all-MiniLM-L6-v2"
-    embedding_dimension: int = 384
-    embedding_max_tokens: int = 256
+    # Supabase Cloud (supports both current Publishable/Secret and legacy anon/service_role names)
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_anon_key: str = ""
+    supabase_secret_key: str = ""
+    supabase_service_role_key: str = ""
+    supabase_jwt_secret: str = ""
+    supabase_db_password: str = ""
 
-    # Retrieval
-    retrieval_top_k: int = 3
-    retrieval_candidate_pool: int = 20
-    retrieval_min_similarity: float = 0.55
+    @field_validator("supabase_url")
+    @classmethod
+    def validate_supabase_url(cls, v: str) -> str:
+        val = v.strip()
+        if val and not (val.startswith("https://") or val.startswith("http://localhost")):
+            raise ValueError("SUPABASE_URL must start with https:// (or http://localhost).")
+        return val
 
-    # LLM Gateway
-    llm_provider: Literal["ollama", "hosted"] = "ollama"
-    ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "gemma3:270m"
-    allow_external_llm: bool = False
-    external_llm_base_url: str = ""
-    external_llm_api_key: str = ""
-    external_llm_model: str = ""
+    @property
+    def effective_publishable_key(self) -> str:
+        return (self.supabase_publishable_key or self.supabase_anon_key).strip()
+
+    @property
+    def effective_secret_key(self) -> str:
+        return (self.supabase_secret_key or self.supabase_service_role_key).strip()
+
+    def validate_required_supabase(self) -> list[str]:
+        """Return list of missing required Supabase server-side settings."""
+        missing: list[str] = []
+        if not self.supabase_url.strip():
+            missing.append("SUPABASE_URL")
+        if not self.effective_secret_key:
+            missing.append("SUPABASE_SECRET_KEY")
+        if not self.supabase_jwt_secret.strip():
+            missing.append("SUPABASE_JWT_SECRET")
+        return missing
 
 
 @lru_cache

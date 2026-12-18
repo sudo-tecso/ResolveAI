@@ -37,7 +37,7 @@ function AIAnalysisContent() {
           label: selectedIncident ? `${selectedIncident.incidentNumber} • AI Analysis` : "AI Analysis",
         },
       ]}
-      topBarRight={<DemoBadge label="DEMO AI ANALYSIS" tone="warning" />}
+      topBarRight={<DemoBadge label="PHASE 3 PLACEHOLDER • DEMO AI" tone="warning" />}
     >
       {/* Header */}
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
