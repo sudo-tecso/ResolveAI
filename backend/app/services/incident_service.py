@@ -1,8 +1,10 @@
+import logging
 from datetime import datetime, timezone
 from fastapi import HTTPException, status
 
 from app.core.permissions import Permission, has_permission
 from app.core.security import AuthenticatedUser
+from app.core.supabase import get_supabase_admin
 from app.repositories.supabase_repo import (
     IncidentRepository,
     InvestigationRepository,
@@ -15,6 +17,9 @@ from app.schemas.common import (
     ResolutionCreateRequest,
 )
 from app.services.audit import write_audit_log
+from app.services.embedding_service import EmbeddingService
+
+logger = logging.getLogger("resolveai.incident_service")
 
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "Open": {"Investigating", "Pending", "Resolved"},
@@ -207,7 +212,28 @@ class IncidentService:
             "Resolution",
             existing["id"],
         )
+        if payload.is_verified:
+            IncidentService._refresh_verified_embedding(existing, created)
         return created
+
+    @staticmethod
+    def _refresh_verified_embedding(incident: dict, verified_resolution: dict) -> None:
+        """Make an explicitly verified resolution eligible for semantic retrieval."""
+        if not verified_resolution.get("is_verified"):
+            return
+        try:
+            sb = get_supabase_admin()
+            EmbeddingService.upsert_incident_embedding(
+                sb,
+                incident,
+                verified_resolution=verified_resolution,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Deferred embedding refresh after resolution verification for %s: %s",
+                incident.get("id"),
+                exc.__class__.__name__,
+            )
 
     @staticmethod
     def verify_resolution(resolution_id: str, user: AuthenticatedUser) -> dict:
@@ -221,4 +247,8 @@ class IncidentService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="Resolution not found."
             )
         write_audit_log(user.id, "Verified resolution", "Resolution", resolution_id)
+        if updated.get("incident_id"):
+            inc = IncidentRepository.get_incident(updated["incident_id"])
+            if inc:
+                IncidentService._refresh_verified_embedding(inc, updated)
         return updated

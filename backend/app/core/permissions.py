@@ -9,6 +9,9 @@ class Permission(StrEnum):
     INVESTIGATION_CREATE = "investigation:create"
     RESOLUTION_CREATE = "resolution:create"
     RESOLUTION_VERIFY = "resolution:verify"
+    AI_ANALYZE = "ai:analyze"
+    AI_FEEDBACK = "ai:feedback"
+    KNOWLEDGE_IMPORT = "knowledge:import"
     USER_MANAGE = "user:manage"
     AUDIT_READ = "audit:read"
 
@@ -24,6 +27,9 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.INVESTIGATION_CREATE,
             Permission.RESOLUTION_CREATE,
             Permission.RESOLUTION_VERIFY,
+            Permission.AI_ANALYZE,
+            Permission.AI_FEEDBACK,
+            Permission.KNOWLEDGE_IMPORT,
             Permission.AUDIT_READ,
         }
     ),
@@ -34,6 +40,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.INCIDENT_UPDATE,
             Permission.INVESTIGATION_CREATE,
             Permission.RESOLUTION_CREATE,
+            Permission.AI_ANALYZE,
+            Permission.AI_FEEDBACK,
         }
     ),
     "Specialist": frozenset(
@@ -43,6 +51,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.INCIDENT_UPDATE,
             Permission.INVESTIGATION_CREATE,
             Permission.RESOLUTION_CREATE,
+            Permission.AI_ANALYZE,
+            Permission.AI_FEEDBACK,
         }
     ),
     "Database Administrator": frozenset(
@@ -52,6 +62,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.INCIDENT_UPDATE,
             Permission.INVESTIGATION_CREATE,
             Permission.RESOLUTION_CREATE,
+            Permission.AI_ANALYZE,
+            Permission.AI_FEEDBACK,
         }
     ),
     "Network Engineer": frozenset(
@@ -61,6 +73,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.INCIDENT_UPDATE,
             Permission.INVESTIGATION_CREATE,
             Permission.RESOLUTION_CREATE,
+            Permission.AI_ANALYZE,
+            Permission.AI_FEEDBACK,
         }
     ),
     "Read Only User": frozenset({Permission.INCIDENT_READ}),

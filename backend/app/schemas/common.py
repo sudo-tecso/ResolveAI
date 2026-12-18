@@ -69,6 +69,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     service: str
     database: str
+    llm: str = "not_checked"
 
 
 class RecurringGroupOut(BaseModel):

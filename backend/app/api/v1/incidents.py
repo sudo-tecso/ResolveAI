@@ -1,12 +1,13 @@
 import math
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from app.core.permissions import Permission
 from app.core.security import AuthenticatedUser, require_permission
 from app.repositories.supabase_repo import IncidentRepository
 from app.schemas.common import IncidentCreateRequest, IncidentUpdateRequest, PaginatedIncidentsOut
+from app.services.ai_service import AIService
 from app.services.incident_service import IncidentService
 
 router = APIRouter(tags=["incidents"])
@@ -69,10 +70,24 @@ def list_incidents(
 @router.post("/incidents", status_code=status.HTTP_201_CREATED)
 def create_incident(
     payload: IncidentCreateRequest,
+    background_tasks: BackgroundTasks,
     user: AuthenticatedUser = Depends(require_permission(Permission.INCIDENT_CREATE)),
 ) -> dict:
-    """Create a new incident record (reporter derived from verified token)."""
-    return IncidentService.create_incident(payload, user)
+    """Create a new incident record and trigger asynchronous AI analysis after save."""
+    created = IncidentService.create_incident(payload, user)
+    if created.get("id"):
+        try:
+            job = AIService.enqueue_analysis_job(
+                created["id"], user.id, trigger_type="auto_on_create"
+            )
+            if job.get("id"):
+                background_tasks.add_task(
+                    AIService.execute_analysis_job, job["id"], created["id"]
+                )
+        except Exception:
+            # Never fail incident creation if async job enqueueing encounters a transient error
+            pass
+    return created
 
 
 @router.get("/incidents/{incident_id}")

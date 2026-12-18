@@ -1,0 +1,54 @@
+{
+  "dataset_version": "1.0-synthetic",
+  "description": "Labelled synthetic banking IT incident retrieval evaluation dataset.",
+  "corpus": [
+    {
+      "incident_number": "INC-0018",
+      "category": "Application",
+      "affected_system": "Core Settlement API",
+      "text": "Core Settlement API returning HTTP 504 timeouts with p99 latency above 2000ms during morning clearing burst due to HikariCP connection pool exhaustion.",
+      "is_verified": true
+    },
+    {
+      "incident_number": "INC-0011",
+      "category": "Network",
+      "affected_system": "Core Settlement API",
+      "text": "Outbound SWIFT queue depth exceeded 1200 pending messages causing downstream teller terminal timeouts due to stale TLS session cache.",
+      "is_verified": true
+    },
+    {
+      "incident_number": "INC-0035",
+      "category": "Authentication",
+      "affected_system": "Identity Gateway (ADFS)",
+      "text": "Branch teller applications receiving invalid SAML OIDC token signature errors and refresh timeouts after overnight signing key rotation.",
+      "is_verified": false
+    },
+    {
+      "incident_number": "INC-0039",
+      "category": "Network",
+      "affected_system": "Retail Card Switch",
+      "text": "ATM switch ISO-8583 authorization queue saturation caused by stale TCP BGP keepalive sockets on backup uplink.",
+      "is_verified": true
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "Q-01",
+      "title": "SWIFT Payment Gateway Latency Spike",
+      "description": "Customers and tellers experiencing HTTP 504 timeouts and high p99 latency on Core Settlement API during morning clearing.",
+      "expected_top_incident": "INC-0018"
+    },
+    {
+      "query_id": "Q-02",
+      "title": "Enterprise SSO Token Refresh Timeout",
+      "description": "Teller portals failing SAML token refresh with signature errors right after overnight ADFS key rotation.",
+      "expected_top_incident": "INC-0035"
+    },
+    {
+      "query_id": "Q-03",
+      "title": "POS and ATM Authorization Delays",
+      "description": "ISO-8583 card authorization frames queuing on retail switch uplink.",
+      "expected_top_incident": "INC-0039"
+    }
+  ]
+}

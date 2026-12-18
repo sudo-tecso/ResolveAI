@@ -4,11 +4,14 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   BrainCircuit,
   CheckCircle2,
   FlaskConical,
+  Loader2,
   Lock,
+  RefreshCw,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DemoBadge, SeverityBadge, StatusBadge } from "@/components/ui/Badges";
@@ -17,6 +20,8 @@ import { useDemo } from "@/features/demo/DemoContext";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import {
   api,
+  ApiAIAnalysisBundle,
+  ApiError,
   ApiIncident,
   ApiInvestigation,
   ApiResolution,
@@ -30,6 +35,7 @@ function IncidentDetailsContent() {
   const isHistoricalMode = searchParams.get("mode") === "historical";
 
   const {
+    currentUser,
     incidents: demoIncidents,
     notes: demoNotes,
     resolutions: demoResolutions,
@@ -45,22 +51,29 @@ function IncidentDetailsContent() {
   const [liveNotes, setLiveNotes] = useState<ApiInvestigation[]>([]);
   const [liveResolutions, setLiveResolutions] = useState<ApiResolution[]>([]);
   const [liveUsers, setLiveUsers] = useState<ApiUserProfile[]>([]);
+  const [aiBundle, setAiBundle] = useState<ApiAIAnalysisBundle | null>(null);
+  const [aiActionMsg, setAiActionMsg] = useState<string | null>(null);
+  const [isReanalyzing, setIsReanalyzing] = useState(false);
+
+  const canModify = currentUser.roleTitle !== "Read Only User";
 
   const loadLiveDetails = useCallback(async () => {
     if (!isSupabaseConfigured || !params.id) return;
     setLoading(true);
     setError(null);
     try {
-      const [inc, invs, ress, usrs] = await Promise.all([
+      const [inc, invs, ress, usrs, ai] = await Promise.all([
         api.getIncident(params.id),
         api.listInvestigations(params.id),
         api.listResolutions(params.id),
         api.listUsers(),
+        api.getAIAnalysis(params.id).catch(() => null),
       ]);
       setLiveInc(inc);
       setLiveNotes(invs);
       setLiveResolutions(ress);
       setLiveUsers(usrs);
+      setAiBundle(ai);
     } catch (err) {
       setError(err);
     } finally {
@@ -71,6 +84,16 @@ function IncidentDetailsContent() {
   useEffect(() => {
     void loadLiveDetails();
   }, [loadLiveDetails]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !params.id) return;
+    const st = aiBundle?.latest_job?.status;
+    if (st !== "queued" && st !== "running" && st !== "processing") return;
+    const timer = setInterval(() => {
+      void api.getAIAnalysis(params.id).then(setAiBundle).catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [aiBundle?.latest_job?.status, params.id]);
 
   if (isSupabaseConfigured && loading) {
     return (
@@ -149,6 +172,30 @@ function IncidentDetailsContent() {
       await loadLiveDetails();
     } catch (err) {
       setMutationError(err instanceof Error ? err.message : "Failed to update assignee.");
+    }
+  };
+
+  const handleControlledReanalysis = async () => {
+    if (!isSupabaseConfigured || !canModify || isReanalyzing) return;
+    setIsReanalyzing(true);
+    setAiActionMsg(null);
+    try {
+      const job = await api.reanalyzeIncident(incident.id);
+      if (job.deduplicated) {
+        setAiActionMsg("An active AI analysis job is already queued or running.");
+      } else {
+        setAiActionMsg("AI re-analysis queued asynchronously.");
+      }
+      const updated = await api.getAIAnalysis(incident.id);
+      setAiBundle(updated);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        setAiActionMsg(err.message);
+      } else {
+        setAiActionMsg(err instanceof Error ? err.message : "Failed to queue AI re-analysis.");
+      }
+    } finally {
+      setIsReanalyzing(false);
     }
   };
 
@@ -299,6 +346,115 @@ function IncidentDetailsContent() {
         </div>
 
         <aside className="xl:col-span-4 flex flex-col gap-6">
+          <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-title text-title-lg text-on-surface">AI Intelligence Status</h2>
+              <DemoBadge label="ADVISORY" tone="warning" />
+            </div>
+
+            {isSupabaseConfigured ? (
+              <>
+                <dl className="divide-y divide-outline-variant/60 text-body-sm">
+                  <div className="py-2 flex justify-between gap-2 items-center">
+                    <dt className="text-on-surface-variant">Job status</dt>
+                    <dd className="font-mono text-mono-sm">
+                      {aiBundle?.latest_job ? (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm ${
+                            aiBundle.latest_job.status === "succeeded" || aiBundle.latest_job.status === "completed"
+                              ? "bg-success-container text-on-success-container"
+                              : aiBundle.latest_job.status === "failed"
+                              ? "bg-error-container text-on-error-container"
+                              : "bg-secondary-container text-on-secondary-container"
+                          }`}
+                        >
+                          {(aiBundle.latest_job.status === "queued" ||
+                            aiBundle.latest_job.status === "running" ||
+                            aiBundle.latest_job.status === "processing") && (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          )}
+                          {aiBundle.latest_job.status}
+                        </span>
+                      ) : (
+                        "not queued"
+                      )}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between gap-2">
+                    <dt className="text-on-surface-variant">Last run</dt>
+                    <dd className="font-mono text-mono-sm text-on-surface tabular-nums">
+                      {aiBundle?.latest_job?.completed_at || aiBundle?.analysis?.created_at
+                        ? new Date(
+                            aiBundle.latest_job?.completed_at ?? aiBundle.analysis!.created_at
+                          ).toLocaleString("en-GB", { timeZone: "UTC" })
+                        : "Pending"}
+                    </dd>
+                  </div>
+                  {aiBundle?.latest_job?.attempt_count !== undefined && (
+                    <div className="py-2 flex justify-between gap-2">
+                      <dt className="text-on-surface-variant">Attempts</dt>
+                      <dd className="font-mono text-mono-sm text-on-surface tabular-nums">
+                        {aiBundle.latest_job.attempt_count} / {aiBundle.latest_job.max_attempts ?? 3}
+                      </dd>
+                    </div>
+                  )}
+                  {aiBundle?.analysis && (
+                    <div className="py-2 flex justify-between gap-2">
+                      <dt className="text-on-surface-variant">Model / Versions</dt>
+                      <dd className="font-mono text-mono-sm text-on-surface">
+                        {aiBundle.analysis.model_name} ({aiBundle.analysis.prompt_version})
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                {aiBundle?.latest_job?.status === "failed" && aiBundle.latest_job.error_message && (
+                  <div className="p-2.5 rounded bg-error-container/70 text-on-error-container text-body-sm flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{aiBundle.latest_job.error_message}</span>
+                  </div>
+                )}
+
+                {aiActionMsg && (
+                  <p className="font-body text-body-sm text-on-surface-variant bg-surface-container-low p-2.5 rounded border border-outline-variant/60">
+                    {aiActionMsg}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/ai-analysis?incidentId=${incident.id}`}
+                    className="flex-1 text-center px-3 py-2 rounded bg-secondary text-on-secondary font-label text-label-md hover:bg-primary-container"
+                  >
+                    View AI Analysis
+                  </Link>
+                  {canModify && !readOnly && (
+                    <button
+                      type="button"
+                      disabled={
+                        isReanalyzing ||
+                        aiBundle?.latest_job?.status === "queued" ||
+                        aiBundle?.latest_job?.status === "running"
+                      }
+                      onClick={handleControlledReanalysis}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md hover:bg-surface-container disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isReanalyzing ? "animate-spin" : ""}`} />
+                      <span>Re-analyze</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="font-body text-body-sm text-on-surface-variant">
+                Demo mode active.{" "}
+                <Link href={`/ai-analysis?incidentId=${incident.id}`} className="text-secondary hover:underline">
+                  Open Demo AI Analysis
+                </Link>
+              </p>
+            )}
+          </article>
+
           <article className="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-6 shadow-xs flex flex-col gap-4">
             <h2 className="font-title text-title-lg text-on-surface">Incident Record</h2>
             {!readOnly && (

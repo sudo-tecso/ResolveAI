@@ -121,6 +121,169 @@ export interface ApiAnalyticsSummary {
   recent_incidents: ApiIncident[];
 }
 
+export interface ApiAIJob {
+  id: string;
+  incident_id: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "processing" | "completed";
+  trigger_type?: string;
+  model_name: string;
+  attempt_count?: number;
+  max_attempts?: number;
+  last_error_code?: string;
+  error_message?: string;
+  deduplicated?: boolean;
+  started_at?: string | null;
+  next_retry_at?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface ApiStructuredAIOutput {
+  incident_summary: string;
+  observed_symptoms: string[];
+  potential_causes: Array<{
+    title: string;
+    rationale: string;
+    source_ids: string[];
+    likelihood: "high" | "medium" | "low";
+    hypothesis_status: "supported_by_history" | "ai_hypothesis";
+  }>;
+  recommended_checks: Array<{
+    recommendation: string;
+    supporting_evidence: string;
+    source_ids: string[];
+    confidence: "high" | "medium" | "low";
+  }>;
+  historical_matches: Array<{
+    incident_number: string;
+    title: string;
+    similarity_score: number;
+    verification_state: "verified" | "unverified";
+    relevance_note: string;
+  }>;
+  verified_known_resolutions: Array<{
+    incident_number: string;
+    root_cause: string;
+    resolution_description: string;
+    is_workaround: boolean;
+  }>;
+  information_gaps: string[];
+  risk_warnings: string[];
+  limitations: string;
+  domain?: string;
+  failure_mode?: string;
+  suggested_priority?: string;
+  confidence_level: "high" | "medium" | "low";
+  insufficient_evidence: boolean;
+}
+
+export interface ApiAIAnalysisBundle {
+  incident_id: string;
+  incident_number: string;
+  latest_job: ApiAIJob | null;
+  analysis: {
+    id: string;
+    summary: string;
+    classification: {
+      domain?: string;
+      failure_mode?: string;
+      suggested_priority?: string;
+      insufficient_evidence?: boolean;
+    };
+    potential_causes: Array<{
+      title: string;
+      rationale?: string;
+      relevance?: string;
+      evidence?: string;
+      source_ids?: string[];
+      likelihood?: string;
+      hypothesis_status?: string;
+    }>;
+    structured_output?: ApiStructuredAIOutput | null;
+    model_name: string;
+    prompt_version: string;
+    retrieval_version?: string;
+    confidence_level: string;
+    limitations: string;
+    created_at: string;
+  } | null;
+  recommendations: Array<{
+    id: string;
+    recommendation: string;
+    supporting_evidence: string;
+    confidence: string;
+    status: "Pending review" | "Accepted" | "Completed" | "Rejected";
+  }>;
+  sources: Array<{
+    id: string;
+    source_incident_id: string;
+    similarity_score: number;
+    is_verified_snapshot: boolean;
+    incidents?: { incident_number?: string; title?: string; category?: string } | null;
+    resolutions?: { root_cause?: string; resolution_description?: string; is_verified?: boolean } | null;
+  }>;
+}
+
+export interface ApiSimilarIncident {
+  incident_id: string;
+  incident_number: string;
+  title: string;
+  category: string;
+  affected_system: string;
+  safe_excerpt?: string;
+  root_cause: string | null;
+  resolution_description: string | null;
+  is_workaround: boolean;
+  is_verified: boolean;
+  verification_label?: string;
+  citable_as_confirmed_solution?: boolean;
+  ranking_note?: string;
+  similarity_score: number;
+}
+
+export type FeedbackRating = "useful" | "not_useful" | "incorrect" | "incomplete";
+
+export interface ApiRecommendationFeedback {
+  id: string;
+  recommendation_id: string;
+  user_id: string | null;
+  feedback_type: FeedbackRating;
+  notes: string;
+  is_evaluation_only?: boolean;
+  evaluation_notice?: string;
+  created_at: string;
+  profiles?: { full_name?: string; email?: string } | null;
+}
+
+export interface ApiIncidentRelationship {
+  id: string;
+  incident_id: string;
+  related_incident_id: string;
+  relationship_type: string;
+  similarity_score: number;
+  verification_status: "suggested" | "confirmed" | "rejected";
+  rationale: string;
+  created_by?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  created_at: string;
+  updated_at?: string;
+  incident?: {
+    id: string;
+    incident_number?: string;
+    title?: string;
+    category?: string;
+    affected_system?: string;
+  } | null;
+  related_incident?: {
+    id: string;
+    incident_number?: string;
+    title?: string;
+    category?: string;
+    affected_system?: string;
+  } | null;
+}
+
 export interface ApiAuditLog {
   id: string;
   user_id: string | null;
@@ -275,4 +438,72 @@ export const api = {
   },
   getAnalyticsSummary: () => request<ApiAnalyticsSummary>("/analytics/summary"),
   listAuditLogs: (limit = 50) => request<ApiAuditLog[]>(`/audit-logs?limit=${limit}`),
+  triggerAIAnalysis: (incidentId: string) =>
+    request<ApiAIJob>(`/ai/analyze/${encodeURIComponent(incidentId)}`, { method: "POST" }),
+  reanalyzeIncident: (incidentId: string) =>
+    request<ApiAIJob>(`/ai/reanalyze/${encodeURIComponent(incidentId)}`, { method: "POST" }),
+  getAIJobStatus: (jobId: string) =>
+    request<ApiAIJob>(`/ai/jobs/${encodeURIComponent(jobId)}`),
+  listIncidentAIJobs: (incidentId: string) =>
+    request<ApiAIJob[]>(`/ai/incidents/${encodeURIComponent(incidentId)}/jobs`),
+  getAIAnalysis: (incidentId: string) =>
+    request<ApiAIAnalysisBundle>(`/ai/analysis/${encodeURIComponent(incidentId)}`),
+  getSimilarIncidents: (incidentId: string, verifiedOnly = false) =>
+    request<ApiSimilarIncident[]>(
+      `/ai/similar/${encodeURIComponent(incidentId)}?verified_only=${verifiedOnly}`
+    ),
+  updateAIRecommendation: (
+    recId: string,
+    payload: { status: "Pending review" | "Accepted" | "Completed" | "Rejected"; notes?: string }
+  ) =>
+    request<Record<string, unknown>>(`/ai/recommendations/${encodeURIComponent(recId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  submitRecommendationFeedback: (
+    recId: string,
+    payload: { feedback_type: FeedbackRating; comment?: string }
+  ) =>
+    request<ApiRecommendationFeedback>(
+      `/ai/recommendations/${encodeURIComponent(recId)}/feedback`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  listRecommendationFeedback: (recId: string) =>
+    request<ApiRecommendationFeedback[]>(
+      `/ai/recommendations/${encodeURIComponent(recId)}/feedback`
+    ),
+  listCorrelations: (params?: { incident_id?: string; verification_status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.incident_id) qs.set("incident_id", params.incident_id);
+    if (params?.verification_status) qs.set("verification_status", params.verification_status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<ApiIncidentRelationship[]>(`/ai/correlations${suffix}`);
+  },
+  createCorrelation: (payload: {
+    incident_id: string;
+    related_incident_id: string;
+    relationship_type?: string;
+    similarity_score?: number;
+    rationale: string;
+  }) =>
+    request<ApiIncidentRelationship>("/ai/correlations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  suggestCorrelations: (incidentId: string) =>
+    request<ApiIncidentRelationship[]>(
+      `/ai/correlations/suggest/${encodeURIComponent(incidentId)}`,
+      { method: "POST" }
+    ),
+  reviewCorrelation: (
+    relId: string,
+    payload: { verification_status: "suggested" | "confirmed" | "rejected"; rationale?: string }
+  ) =>
+    request<ApiIncidentRelationship>(`/ai/correlations/${encodeURIComponent(relId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 };
