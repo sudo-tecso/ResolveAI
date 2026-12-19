@@ -1,0 +1,15 @@
+# Python dependencies for the Vercel-hosted ResolveAI backend (api/index.py).
+#
+# Intentionally lightweight: sentence-transformers (PyTorch) and the
+# LangChain/Ollama packages are NOT installed here because they exceed
+# Vercel's function size limit. They are imported lazily in ai_engine/, so the
+# API boots without them; embedding generation and RAG analysis must run on a
+# machine that has them installed (see backend/pyproject.toml).
+fastapi>=0.115.0,<1.0.0
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.5.0,<3.0.0
+supabase>=2.9.0,<3.0.0
+httpx>=0.27.0,<1.0.0
+pyjwt[crypto]>=2.9.0,<3.0.0
+email-validator>=2.2.0,<3.0.0
+openpyxl>=3.1.0,<4.0.0
