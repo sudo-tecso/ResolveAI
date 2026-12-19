@@ -21,8 +21,8 @@ export default function LoginPage() {
   const router = useRouter();
   const { signInDemo } = useDemo();
 
-  const [email, setEmail] = useState("a.chen@meridianbank.internal");
-  const [password, setPassword] = useState("MeridianOps!2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotNotice, setShowForgotNotice] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -218,8 +218,7 @@ export default function LoginPage() {
       </main>
 
       {/* Footer */}
-      <footer className="w-full max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-body-sm text-on-surface-variant">
-        <span>Meridian Bank Enterprise IT Operations • Phase 1 Demonstration</span>
+      <footer className="w-full max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-end gap-2 text-body-sm text-on-surface-variant">
         <span className="font-mono text-mono-md">v1.0-demo</span>
       </footer>
     </div>
