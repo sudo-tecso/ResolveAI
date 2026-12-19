@@ -6,6 +6,7 @@
 # API boots without them; embedding generation and RAG analysis must run on a
 # machine that has them installed (see backend/pyproject.toml).
 fastapi>=0.115.0,<1.0.0
+python-multipart>=0.0.9
 pydantic>=2.9.0,<3.0.0
 pydantic-settings>=2.5.0,<3.0.0
 supabase>=2.9.0,<3.0.0
